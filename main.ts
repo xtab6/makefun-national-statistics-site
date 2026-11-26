@@ -13,7 +13,7 @@
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-frontend.ts';
@@ -33,3 +33,15 @@ writeFileSync(
   join(out, 'dossier.json'),
   buildDossier(out, { text_max_bytes: 163840, screenshots: { max: 4, max_bytes: 262144 }, app_max_files: 993, app_max_bytes: 16777216 }),
 );
+
+// Fail loudly instead of handing in a broken output: the grader fails a
+// non-zero exit, but a silent bad output would fail the sealed scorer
+// instead. The site is not valid without its front page, its screenshots,
+// and a dossier that names them.
+const index = join(out, 'app', 'index.html');
+if (!existsSync(index) || readFileSync(index).length === 0) throw new Error('output is missing app/index.html');
+const shots = readdirSync(join(out, 'screenshots')).filter((f) => !f.startsWith('.'));
+if (shots.length < 3 || shots.length > 4) throw new Error(`expected 3 or 4 screenshots, found ${shots.length}`);
+const dossier = JSON.parse(readFileSync(join(out, 'dossier.json'), 'utf8'));
+if (!Array.isArray(dossier.images) || dossier.images.length !== shots.length) throw new Error('dossier does not cover the screenshots');
+console.log(`NusaStat handed in: app/index.html + ${shots.length} screenshots, dossier ${dossier.text.length} chars of text`);
